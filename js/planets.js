@@ -372,7 +372,8 @@ const PROCEDURAL_SUFFIX = [
 const PROCEDURAL_STYLES = ["craters", "bands", "fractures", "oceans", "twilight", "clouds"];
 
 export function getPlanet(index) {
-  const safeIndex = Math.max(0, Math.floor(index));
+  const n = Number(index);
+  const safeIndex = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
   if (safeIndex < CURATED_PLANETS.length) {
     return CURATED_PLANETS[safeIndex];
   }

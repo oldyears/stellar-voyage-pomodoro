@@ -51,6 +51,7 @@ export class SpaceRenderer {
 
   _bindEvents() {
     window.addEventListener("resize", () => this.resize());
+    window.visualViewport?.addEventListener("resize", () => this.resize());
     window.addEventListener("pointermove", (e) => {
       if (e.pointerType !== "mouse") return;
       this.mouseNorm.x = (e.clientX / Math.max(1, this.width) - 0.5) * 2;
@@ -64,19 +65,19 @@ export class SpaceRenderer {
     const bottomHud = document.getElementById("bottom-hud");
 
     let skyTop = isZen ? H * 0.08 : H * 0.14;
-    let skyBottom = H * 0.72;
+    let skyBottom = H * 0.68;
 
     if (!isZen && topHud) {
       const r = topHud.getBoundingClientRect();
-      if (r.height > 0) skyTop = Math.max(skyTop, r.bottom + 18);
+      if (r.height > 0) skyTop = Math.max(skyTop, r.bottom + 12);
     }
     if (bottomHud) {
       const r = bottomHud.getBoundingClientRect();
-      if (r.height > 0) skyBottom = Math.min(skyBottom, r.top - 18);
+      if (r.height > 0) skyBottom = Math.min(skyBottom, r.top - 12);
     }
 
-    const skyH = Math.max(120, skyBottom - skyTop);
-    return { skyTop, skyBottom, skyH };
+    const skyH = Math.max(80, skyBottom - skyTop);
+    return { skyTop, skyBottom: skyTop + skyH, skyH };
   }
 
   _initStars() {
@@ -121,9 +122,10 @@ export class SpaceRenderer {
     }
   }
 
-  resize() {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
+  resize(w, h) {
+    const rect = this.canvas.getBoundingClientRect?.();
+    this.width = Math.max(1, Math.round(w || rect?.width || window.innerWidth));
+    this.height = Math.max(1, Math.round(h || rect?.height || window.innerHeight));
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     this.canvas.width = Math.floor(this.width * this.dpr);
@@ -214,10 +216,19 @@ export class SpaceRenderer {
   }
 
   render(nowMs) {
+    const rect = this.canvas.getBoundingClientRect?.();
+    const cw = Math.round(rect?.width || 0) || window.innerWidth;
+    const ch = Math.round(rect?.height || 0) || window.innerHeight;
+    if (cw > 0 && ch > 0 && (cw !== this.width || ch !== this.height)) {
+      this.resize(cw, ch);
+    }
+
     const ctx = this.ctx;
     const W = this.width;
     const H = this.height;
     const timeSec = nowMs * 0.001;
+
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     // Ease mouse parallax
     this.parallax.x += (this.mouseNorm.x * 10 - this.parallax.x) * 0.05;
@@ -288,27 +299,34 @@ export class SpaceRenderer {
     }
 
     // Orbital anchors (dynamically constrained to safe sky band between HUD bars)
-    const { skyTop, skyH } = this._computeSafeSkyBand(W, H);
+    const { skyTop, skyBottom, skyH } = this._computeSafeSkyBand(W, H);
     const isPortrait = W < 760 || H > W * 1.15;
     const px = this.parallax.x * (isPortrait ? 0.25 : 0.45);
     const py = this.parallax.y * (isPortrait ? 0.25 : 0.45);
 
-    const p0 = isPortrait
-      ? { x: W * 0.22 + px, y: skyTop + skyH * 0.68 + py }
-      : { x: W * 0.15 + px, y: skyTop + skyH * 0.68 + py };
-    const p1 = isPortrait
-      ? { x: W * 0.50 + px * 1.3, y: skyTop + skyH * 0.14 + py * 1.3 }
-      : { x: W * 0.49 + px * 1.3, y: skyTop + skyH * 0.08 + py * 1.3 };
-    const p2 = isPortrait
-      ? { x: W * 0.78 + px, y: skyTop + skyH * 0.34 + py }
-      : { x: W * 0.84 + px, y: skyTop + skyH * 0.36 + py };
-
     const progress = Math.max(0, Math.min(1, this.flight.progress || 0));
     const basePlanetR = isPortrait
-      ? Math.max(24, Math.min(42, Math.min(W * 0.092, skyH * 0.16)))
+      ? Math.max(24, Math.min(46, Math.min(W * 0.105, skyH * 0.22)))
       : Math.max(36, Math.min(68, Math.min(W, H) * 0.085));
     const originR = basePlanetR * (1 - progress * 0.18);
     const targetR = basePlanetR * (0.86 + progress * 0.24);
+
+    const pad = isPortrait
+      ? Math.min(basePlanetR * 1.15, skyH * 0.28)
+      : Math.min(basePlanetR * 1.1, skyH * 0.28);
+
+    const p0 = {
+      x: (isPortrait ? W * 0.24 : W * 0.15) + px,
+      y: Math.max(skyTop + pad, Math.min(skyBottom - pad, skyTop + skyH * 0.64)) + py
+    };
+    const p1 = {
+      x: (isPortrait ? W * 0.50 : W * 0.49) + px * 1.2,
+      y: Math.max(skyTop + 14, skyTop + skyH * (isPortrait ? 0.10 : 0.08)) + py * 1.2
+    };
+    const p2 = {
+      x: (isPortrait ? W * 0.76 : W * 0.84) + px,
+      y: Math.min(skyBottom - pad, Math.max(skyTop + pad, skyTop + skyH * 0.34)) + py
+    };
 
     // Draw Trajectory Curve
     ctx.save();

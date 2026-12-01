@@ -30,9 +30,18 @@ export function loadState() {
       ? Array.from(new Set([0, ...parsed.unlockedPlanets.filter((n) => Number.isInteger(n) && n >= 0)]))
       : [0];
 
+    const currentIdx = Number.isInteger(parsed.currentPlanetIndex) && parsed.currentPlanetIndex >= 0
+      ? parsed.currentPlanetIndex
+      : defaults.currentPlanetIndex;
+    const targetIdx = Number.isInteger(parsed.targetPlanetIndex) && parsed.targetPlanetIndex >= 0
+      ? parsed.targetPlanetIndex
+      : defaults.targetPlanetIndex;
+
     return {
       ...defaults,
       ...parsed,
+      currentPlanetIndex: currentIdx,
+      targetPlanetIndex: targetIdx,
       unlockedPlanets: unlocked,
       audio: {
         ...defaults.audio,
