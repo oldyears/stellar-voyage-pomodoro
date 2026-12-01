@@ -51,10 +51,32 @@ export class SpaceRenderer {
 
   _bindEvents() {
     window.addEventListener("resize", () => this.resize());
-    window.addEventListener("mousemove", (e) => {
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
       this.mouseNorm.x = (e.clientX / Math.max(1, this.width) - 0.5) * 2;
       this.mouseNorm.y = (e.clientY / Math.max(1, this.height) - 0.5) * 2;
     });
+  }
+
+  _computeSafeSkyBand(W, H) {
+    const isZen = document.body.classList.contains("zen-mode");
+    const topHud = document.getElementById("top-hud");
+    const bottomHud = document.getElementById("bottom-hud");
+
+    let skyTop = isZen ? H * 0.08 : H * 0.14;
+    let skyBottom = H * 0.72;
+
+    if (!isZen && topHud) {
+      const r = topHud.getBoundingClientRect();
+      if (r.height > 0) skyTop = Math.max(skyTop, r.bottom + 18);
+    }
+    if (bottomHud) {
+      const r = bottomHud.getBoundingClientRect();
+      if (r.height > 0) skyBottom = Math.min(skyBottom, r.top - 18);
+    }
+
+    const skyH = Math.max(120, skyBottom - skyTop);
+    return { skyTop, skyBottom, skyH };
   }
 
   _initStars() {
@@ -265,13 +287,26 @@ export class SpaceRenderer {
       ctx.restore();
     }
 
-    // Orbital anchors (kept clear of top HUD and bottom console)
-    const p0 = { x: W * 0.15 + this.parallax.x * 0.4, y: H * 0.52 + this.parallax.y * 0.4 };
-    const p1 = { x: W * 0.49 + this.parallax.x * 0.6, y: H * 0.16 + this.parallax.y * 0.6 };
-    const p2 = { x: W * 0.84 + this.parallax.x * 0.4, y: H * 0.35 + this.parallax.y * 0.4 };
+    // Orbital anchors (dynamically constrained to safe sky band between HUD bars)
+    const { skyTop, skyH } = this._computeSafeSkyBand(W, H);
+    const isPortrait = W < 760 || H > W * 1.15;
+    const px = this.parallax.x * (isPortrait ? 0.25 : 0.45);
+    const py = this.parallax.y * (isPortrait ? 0.25 : 0.45);
+
+    const p0 = isPortrait
+      ? { x: W * 0.22 + px, y: skyTop + skyH * 0.68 + py }
+      : { x: W * 0.15 + px, y: skyTop + skyH * 0.68 + py };
+    const p1 = isPortrait
+      ? { x: W * 0.50 + px * 1.3, y: skyTop + skyH * 0.14 + py * 1.3 }
+      : { x: W * 0.49 + px * 1.3, y: skyTop + skyH * 0.08 + py * 1.3 };
+    const p2 = isPortrait
+      ? { x: W * 0.78 + px, y: skyTop + skyH * 0.34 + py }
+      : { x: W * 0.84 + px, y: skyTop + skyH * 0.36 + py };
 
     const progress = Math.max(0, Math.min(1, this.flight.progress || 0));
-    const basePlanetR = Math.max(36, Math.min(68, Math.min(W, H) * 0.085));
+    const basePlanetR = isPortrait
+      ? Math.max(24, Math.min(42, Math.min(W * 0.092, skyH * 0.16)))
+      : Math.max(36, Math.min(68, Math.min(W, H) * 0.085));
     const originR = basePlanetR * (1 - progress * 0.18);
     const targetR = basePlanetR * (0.86 + progress * 0.24);
 

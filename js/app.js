@@ -405,21 +405,58 @@ function openChartModal() {
 
 function renderChartCanvas(totalCount) {
   const canvas = els.chartCanvas;
+  const wrap = canvas.parentElement;
+  const wrapRect = wrap ? wrap.getBoundingClientRect() : { width: 600, height: 380 };
+  const W = Math.max(240, Math.floor(wrapRect.width - 20));
+  const H = Math.max(170, Math.floor(wrapRect.height - 40));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.width = Math.floor(W * dpr);
+  canvas.height = Math.floor(H * dpr);
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
+
   const ctx = canvas.getContext("2d");
-  const W = canvas.width;
-  const H = canvas.height;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
   runtime.chartNodes = [];
   const count = Math.max(CURATED_PLANETS.length, totalCount);
-  const padX = 58;
-  const usableW = W - padX * 2;
+  const isCompact = W < 520;
 
-  for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0 : i / (count - 1);
-    const x = padX + t * usableW;
-    const y = H * 0.5 + Math.sin(i * 0.92 + 0.4) * (H * 0.24);
-    runtime.chartNodes.push({ index: i, x, y });
+  if (isCompact) {
+    const topCount = Math.ceil(count / 2);
+    const botCount = count - topCount;
+    const padX = 28;
+    const usableW = Math.max(60, W - padX * 2);
+
+    for (let i = 0; i < count; i++) {
+      if (i < topCount) {
+        const t = topCount <= 1 ? 0.5 : i / (topCount - 1);
+        runtime.chartNodes.push({
+          index: i,
+          x: padX + t * usableW,
+          y: H * 0.28 + Math.sin(i * 0.7) * 8
+        });
+      } else {
+        const j = i - topCount;
+        const t = botCount <= 1 ? 0.5 : 1 - j / (botCount - 1);
+        runtime.chartNodes.push({
+          index: i,
+          x: padX + t * usableW,
+          y: H * 0.72 + Math.sin(j * 0.7) * 8
+        });
+      }
+    }
+  } else {
+    const padX = 52;
+    const usableW = Math.max(100, W - padX * 2);
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : i / (count - 1);
+      const x = padX + t * usableW;
+      const y = H * 0.5 + Math.sin(i * 0.92 + 0.4) * (H * 0.24);
+      runtime.chartNodes.push({ index: i, x, y });
+    }
   }
 
   // Constellation spline
@@ -437,6 +474,8 @@ function renderChartCanvas(totalCount) {
 
   // Draw planet nodes
   const nowSec = performance.now() * 0.001;
+  const nodeR = isCompact ? 10 : 12;
+  const ringR = isCompact ? 16 : 20;
   for (const node of runtime.chartNodes) {
     const planet = getPlanet(node.index);
     const unlocked = persisted.unlockedPlanets.includes(node.index);
@@ -449,25 +488,25 @@ function renderChartCanvas(totalCount) {
       ctx.strokeStyle = isTarget ? "rgba(89, 184, 168, 0.8)" : "rgba(230, 167, 86, 0.85)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(node.x, node.y, 20, 0, Math.PI * 2);
+      ctx.arc(node.x, node.y, ringR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    drawPlanet(ctx, planet, node.x, node.y, 12, nowSec, {
+    drawPlanet(ctx, planet, node.x, node.y, nodeR, nowSec, {
       locked: !unlocked,
       hideMoon: true,
       ignoreScale: true
     });
 
     ctx.save();
-    ctx.font = '11px "IBM Plex Mono", monospace';
+    ctx.font = `${isCompact ? 9.5 : 11}px "IBM Plex Mono", monospace`;
     ctx.textAlign = "center";
     ctx.fillStyle = unlocked ? "#ede6d6" : "rgba(237, 230, 214, 0.42)";
-    ctx.fillText(planet.code, node.x, node.y + 28);
+    ctx.fillText(planet.code, node.x, node.y + (isCompact ? 22 : 28));
     if (isCurrent) {
       ctx.fillStyle = "#e6a756";
-      ctx.fillText("◆ 舰船", node.x, node.y - 22);
+      ctx.fillText(isCompact ? "◆" : "◆ 舰船", node.x, node.y - (isCompact ? 17 : 22));
     }
     ctx.restore();
   }
@@ -678,20 +717,20 @@ function bindEvents() {
   els.btnStartRest.addEventListener("click", startRestPhase);
   els.btnNextVoyage.addEventListener("click", () => closeModal("arrival-modal"));
 
-  // Star chart canvas interaction
+  // Star chart canvas interaction (CSS-pixel coordinates match HiDPI transform)
   els.chartCanvas.addEventListener("click", (e) => {
     const rect = els.chartCanvas.getBoundingClientRect();
-    const scaleX = els.chartCanvas.width / rect.width;
-    const scaleY = els.chartCanvas.height / rect.height;
-    const mx = (e.clientX - rect.left) * scaleX;
-    const my = (e.clientY - rect.top) * scaleY;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const hitRadius = rect.width < 520 ? 28 : 24;
 
     let hit = null;
+    let bestDist = hitRadius;
     for (const node of runtime.chartNodes) {
       const dist = Math.hypot(mx - node.x, my - node.y);
-      if (dist <= 24) {
+      if (dist <= bestDist) {
+        bestDist = dist;
         hit = node.index;
-        break;
       }
     }
     if (hit !== null) {
@@ -699,6 +738,13 @@ function bindEvents() {
       runtime.selectedChartIndex = hit;
       renderChartCanvas(runtime.chartNodes.length);
       renderChartDetail(hit);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (!els.chartModal.hidden) {
+      const maxUnlocked = Math.max(...persisted.unlockedPlanets, persisted.targetPlanetIndex, CURATED_PLANETS.length - 1);
+      renderChartCanvas(maxUnlocked + 1);
     }
   });
 
