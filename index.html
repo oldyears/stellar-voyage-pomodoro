@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOYAGER · 宇宙航行番茄钟</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070a10'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23e6a756'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='7.5' transform='rotate(-22 32 32)' fill='none' stroke='%23ede6d6' stroke-width='2.4' opacity='0.9'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="state-idle">
+  <!-- Full-viewport live space canvas -->
+  <canvas id="space-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle film-grain overlay -->
+  <svg class="film-grain" aria-hidden="true" width="100%" height="100%">
+    <filter id="voyager-grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#voyager-grain)" />
+  </svg>
+
+  <!-- Precision observatory reticle corner brackets -->
+  <div class="reticle-frame" aria-hidden="true">
+    <span class="reticle-corner tl"></span>
+    <span class="reticle-corner tr"></span>
+    <span class="reticle-corner bl"></span>
+    <span class="reticle-corner br"></span>
+  </div>
+
+  <!-- Top Telemetry Header -->
+  <header id="top-hud" class="hud-bar">
+    <div class="hud-left">
+      <div class="brand-lockup">
+        <span class="brand-mark">VOYAGER-IX</span>
+        <span class="brand-sub">GOLDEN RECORD TELEMETRY</span>
+      </div>
+      <div id="status-pill" class="status-pill" data-state="IDLE">
+        <span class="status-dot"></span>
+        <span id="status-text">船坞待命 / DOCKED</span>
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <label class="mission-field" aria-label="航行任务">
+        <span class="mission-prefix">MISSION //</span>
+        <input
+          id="mission-input"
+          type="text"
+          maxlength="48"
+          placeholder="输入本次航行目标…"
+          autocomplete="off"
+        />
+      </label>
+    </div>
+
+    <div class="hud-right">
+      <div class="telemetry-mini">
+        <span class="tele-item">
+          <span class="tele-label">航程</span>
+          <span id="telemetry-dist" class="tele-val">0.00 AU</span>
+        </span>
+        <span class="tele-sep">·</span>
+        <span class="tele-item">
+          <span class="tele-label">航向稳定度</span>
+          <span id="telemetry-stability" class="tele-val">100%</span>
+        </span>
+      </div>
+
+      <nav class="hud-actions" aria-label="飞船面板">
+        <button id="btn-chart" class="hud-btn" type="button" title="星图总览 (S)">
+          <span>星图</span>
+          <kbd>S</kbd>
+        </button>
+        <button id="btn-logbook" class="hud-btn" type="button" title="航海日志 (L)">
+          <span>日志</span>
+          <kbd>L</kbd>
+        </button>
+        <button id="btn-audio" class="hud-btn" type="button" title="深空声景 (M)">
+          <span class="audio-dot"></span>
+          <span>声景</span>
+          <kbd>M</kbd>
+        </button>
+        <button id="btn-zen" class="hud-btn" type="button" title="沉浸模式 (Z)">
+          <span>沉浸</span>
+          <kbd>Z</kbd>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Drift Telemetry Banner -->
+  <div id="drift-banner" class="drift-banner" role="status" aria-live="polite" hidden>
+    <span class="drift-pulse"></span>
+    <span id="drift-banner-text">偏航监测：离开驾驶舱 12s，飞船已自动修正航向</span>
+  </div>
+
+  <!-- Collapsible Audio Drawer -->
+  <aside id="audio-drawer" class="audio-drawer glass-panel" hidden aria-label="深空声景混音台">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-eyebrow">ACOUSTIC SYNTHESIS</div>
+        <div class="drawer-title">深空声景混音台</div>
+      </div>
+      <button id="audio-master-toggle" class="pill-toggle" type="button" aria-pressed="false">
+        未开启
+      </button>
+    </div>
+
+    <div class="slider-list">
+      <label class="slider-row">
+        <span class="slider-label">
+          <span>船舱低鸣</span>
+          <small>CABIN HUM</small>
+        </span>
+        <input id="vol-hum" type="range" min="0" max="1" step="0.01" value="0.45" />
+      </label>
+
+      <label class="slider-row">
+        <span class="slider-label">
+          <span>太阳风</span>
+          <small>SOLAR WIND</small>
+        </span>
+        <input id="vol-wind" type="range" min="0" max="1" step="0.01" value="0.30" />
+      </label>
+
+      <label class="slider-row">
+        <span class="slider-label">
+          <span>深空和弦</span>
+          <small>D-MAJ9 DRONE</small>
+        </span>
+        <input id="vol-drone" type="range" min="0" max="1" step="0.01" value="0.38" />
+      </label>
+    </div>
+
+    <div class="drawer-footer">
+      <span class="drawer-note">纯 WebAudio 实时合成 · 零外部音频</span>
+      <button id="audio-sfx-toggle" class="pill-toggle is-active" type="button" aria-pressed="true">
+        仪表音效: 开
+      </button>
+    </div>
+  </aside>
+
+  <!-- Bottom Flight Console -->
+  <main id="bottom-hud" class="flight-console glass-panel">
+    <div id="route-row" class="route-row">
+      <div class="route-node route-from">
+        <span class="route-tag">ORIGIN</span>
+        <span id="route-from" class="route-name">近地轨道船坞</span>
+      </div>
+
+      <div class="route-track">
+        <span class="route-line"></span>
+        <span id="route-progress-label" class="route-progress-label">0.0% · 0.00 / 0.28 AU</span>
+        <span class="route-line"></span>
+      </div>
+
+      <div class="route-node route-to">
+        <span class="route-tag">DESTINATION</span>
+        <span id="route-to" class="route-name">静海监听站 · LUN-01</span>
+      </div>
+    </div>
+
+    <div class="console-core">
+      <div class="clock-block">
+        <div id="timer-display" class="timer-display">25:00</div>
+        <div id="timer-sub" class="timer-sub">待命就绪 · 准备点火启航</div>
+      </div>
+
+      <div class="controls-block">
+        <div class="preset-group" role="group" aria-label="航行时长">
+          <button class="preset-btn" type="button" data-minutes="15">15m</button>
+          <button class="preset-btn is-active" type="button" data-minutes="25">25m</button>
+          <button class="preset-btn" type="button" data-minutes="45">45m</button>
+          <button class="preset-btn" type="button" data-minutes="60">60m</button>
+          <button
+            class="preset-btn preset-demo"
+            type="button"
+            data-minutes="0.25"
+            title="快速体验完整启航、航行与抵达仪式"
+          >
+            15s 体验
+          </button>
+        </div>
+
+        <div class="action-group">
+          <button id="btn-primary" class="btn-primary" type="button">点火启航</button>
+          <button id="btn-abort" class="btn-secondary" type="button" hidden>中止返航</button>
+          <button
+            id="btn-drift-toggle"
+            class="btn-ghost"
+            type="button"
+            aria-pressed="true"
+            title="开启后，专注期间切换浏览器标签页超过 5 秒将触发飞船偏航与自动修正"
+          >
+            偏航监测: 开
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Zen Mode Hint -->
+  <button id="zen-hint" class="zen-hint" type="button" hidden>
+    按 <kbd>Z</kbd> 或点击退出沉浸模式
+  </button>
+
+  <!-- Arrival Ceremony Modal -->
+  <div id="arrival-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="arrival-name">
+    <div class="modal-card arrival-card glass-panel">
+      <button class="modal-close" type="button" data-close-modal="arrival-modal" aria-label="关闭">×</button>
+
+      <div class="arrival-layout">
+        <div class="arrival-visual">
+          <canvas id="arrival-planet-canvas" width="240" height="240"></canvas>
+          <div id="arrival-stamp" class="arrival-stamp">NEW ENTRY · 星图已收录</div>
+        </div>
+
+        <div class="arrival-body">
+          <div id="arrival-code" class="arrival-code">LUN-01 · 384,400 KM</div>
+          <h2 id="arrival-name" class="arrival-name">静海监听站</h2>
+          <div id="arrival-meta" class="arrival-meta"></div>
+          <p id="arrival-lore" class="arrival-lore"></p>
+
+          <div class="arrival-stats">
+            <div class="stat-box">
+              <span class="stat-label">本次专注</span>
+              <span id="arrival-stat-duration" class="stat-value">25m</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">航向稳定度</span>
+              <span id="arrival-stat-stability" class="stat-value">100%</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">跨越距离</span>
+              <span id="arrival-stat-distance" class="stat-value">0.28 AU</span>
+            </div>
+          </div>
+
+          <label class="note-field">
+            <span class="note-label">CAPTAIN'S LOG · 船长手记</span>
+            <textarea
+              id="arrival-note-input"
+              rows="2"
+              maxlength="220"
+              placeholder="写一句船长手记，记录这段航程完成了什么…"
+            ></textarea>
+          </label>
+
+          <div class="arrival-actions">
+            <button id="btn-start-rest" class="btn-teal" type="button">进入轨道休整 5m</button>
+            <button id="btn-next-voyage" class="btn-primary" type="button">收录并准备下一航段</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Star Chart Overlay Modal -->
+  <div id="chart-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="chart-title">
+    <div class="modal-card chart-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="modal-eyebrow">ASTRONOMICAL ATLAS</div>
+          <h2 id="chart-title" class="modal-title">深空星图总览</h2>
+        </div>
+        <div class="modal-header-right">
+          <span id="chart-progress-text" class="chart-progress">已点亮 1 / 12 颗星体</span>
+          <button class="modal-close-inline" type="button" data-close-modal="chart-modal" aria-label="关闭">关闭 Esc</button>
+        </div>
+      </div>
+
+      <div class="chart-split">
+        <div class="chart-canvas-wrap">
+          <canvas id="chart-canvas" width="640" height="440"></canvas>
+          <div class="chart-legend">
+            <span><i class="legend-dot is-unlocked"></i> 已抵达</span>
+            <span><i class="legend-dot is-target"></i> 当前目标</span>
+            <span><i class="legend-dot is-locked"></i> 未探索</span>
+          </div>
+        </div>
+
+        <aside id="chart-detail" class="chart-detail">
+          <div class="detail-top">
+            <canvas id="chart-detail-canvas" width="140" height="140"></canvas>
+            <div class="detail-headings">
+              <div id="chart-detail-code" class="detail-code">SOL-00</div>
+              <h3 id="chart-detail-name" class="detail-name">近地轨道船坞</h3>
+              <div id="chart-detail-en" class="detail-en">Orbital Dock Alpha</div>
+              <div id="chart-detail-tags" class="detail-tags"></div>
+            </div>
+          </div>
+
+          <p id="chart-detail-lore" class="detail-lore"></p>
+
+          <div class="detail-logs-wrap">
+            <div class="detail-logs-title">该星体航海手记</div>
+            <div id="chart-detail-logs" class="detail-logs"></div>
+          </div>
+
+          <div class="detail-actions">
+            <button id="btn-set-target" class="btn-primary" type="button">设为下一航程目标</button>
+            <button id="btn-explore-frontier" class="btn-secondary" type="button">继续探索未知星域</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Captain's Logbook Overlay Modal -->
+  <div id="logbook-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="logbook-title">
+    <div class="modal-card logbook-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="modal-eyebrow">MISSION ARCHIVE</div>
+          <h2 id="logbook-title" class="modal-title">船长航海日志</h2>
+        </div>
+        <div class="modal-header-right">
+          <button class="modal-close-inline" type="button" data-close-modal="logbook-modal" aria-label="关闭">关闭 Esc</button>
+        </div>
+      </div>
+
+      <div class="log-summary-grid">
+        <div class="summary-card">
+          <span class="summary-label">累计专注</span>
+          <span id="log-total-time" class="summary-value">0 分钟</span>
+        </div>
+        <div class="summary-card">
+          <span class="summary-label">解锁星体</span>
+          <span id="log-total-planets" class="summary-value">1 颗</span>
+        </div>
+        <div class="summary-card">
+          <span class="summary-label">累计航程</span>
+          <span id="log-total-au" class="summary-value">0.00 AU</span>
+        </div>
+        <div class="summary-card">
+          <span class="summary-label">平均稳定度</span>
+          <span id="log-avg-stability" class="summary-value">100%</span>
+        </div>
+      </div>
+
+      <div id="logbook-list" class="logbook-list"></div>
+
+      <div class="logbook-footer">
+        <button id="btn-export-logs" class="btn-secondary" type="button">导出 JSON</button>
+        <button id="btn-clear-logs" class="btn-danger-ghost" type="button">清空记录</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
